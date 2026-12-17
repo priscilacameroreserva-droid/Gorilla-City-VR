@@ -60,6 +60,8 @@ jobs:
           npm install
           npx cap add android
           npx cap sync android
+          # Marcar a atividade principal como jogo para launchers que filtram a categoria GAME.
+          sed -i '/android.intent.category.LAUNCHER/a\                <category android:name="android.intent.category.GAME" />' android/app/src/main/AndroidManifest.xml
 
       - name: Gerar APK de instalação
         run: |
