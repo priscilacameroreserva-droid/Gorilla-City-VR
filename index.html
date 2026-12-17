@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><meta name="theme-color" content="#101827"><title>Gorilla City VR</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101827;color:#fff;font-family:system-ui,Arial}canvas{display:block}#menu{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:linear-gradient(145deg,#101827dd,#182d40dd);z-index:5;padding:20px}#panel{max-width:520px;text-align:center;background:#172536ed;border:1px solid #4bd8cb66;border-radius:24px;padding:26px;box-shadow:0 12px 50px #0008}h1{font-size:clamp(28px,7vw,48px);margin:0 0 8px;color:#75f0d6}p{line-height:1.5;color:#d8e7ed}button{border:0;border-radius:14px;padding:14px 22px;margin:7px;background:#64e4c6;color:#09221f;font-weight:800;font-size:17px}button.secondary{background:#344b60;color:white}#hint{position:fixed;left:12px;right:12px;bottom:12px;text-align:center;color:white;text-shadow:0 2px 5px #000;pointer-events:none;font-size:13px}#status{position:fixed;top:10px;left:10px;padding:7px 10px;background:#08131dcc;border-radius:10px;font-size:12px}
+</style></head><body>
+<div id="menu"><div id="panel"><h1>🦍 GORILLA CITY VR</h1><p>Explore uma cidade colorida, pule e suba usando apenas um controle. Feito como protótipo inicial para Meta Quest 2.</p><button id="start">JOGAR NO CELULAR / PC</button><button id="vr" class="secondary">ENTRAR EM VR</button><p style="font-size:12px">No Quest 2, abra esta página no navegador do headset e permita VR quando solicitado.</p></div></div>
+<div id="status">Modo normal · carregando</div><div id="hint">Use WASD ou as setas para andar. No controle VR: segure o gatilho e balance a mão para ganhar impulso.</div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+let scene,camera,renderer,player,controller,handMesh,trigger=false,lastHand=null,velocity=new THREE.Vector3(),inVR=false;
+const status=document.querySelector('#status'),menu=document.querySelector('#menu');
+scene=new THREE.Scene();scene.background=new THREE.Color(0x8bd8ef);scene.fog=new THREE.Fog(0x8bd8ef,35,115);
+camera=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,.1,180);camera.position.set(0,1.65,8);
+renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));renderer.setSize(innerWidth,innerHeight);renderer.xr.enabled=true;renderer.shadowMap.enabled=true;document.body.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xffffff,0x52705c,2));const sun=new THREE.DirectionalLight(0xffffff,2.2);sun.position.set(-15,30,15);sun.castShadow=true;scene.add(sun);
+const mat=(c)=>new THREE.MeshStandardMaterial({color:c,roughness:.85});
+function block(x,y,z,w,h,d,color){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(color));m.position.set(x,y+h/2,z);m.castShadow=true;m.receiveShadow=true;scene.add(m);return m}
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(180,180),mat(0x55b96b));ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+block(0,.02,0,5,.12,100,0x555d66);block(0,.03,0,100,.12,5,0x555d66);
+for(let i=-4;i<=4;i++){for(let j=-4;j<=4;j++){if(Math.abs(i)<2&&Math.abs(j)<2)continue;let x=i*13,z=j*13,h=4+((i*7+j*11+80)%5)*1.6,w=5+((i+j+20)%3);block(x,0,z,w,h,6,[0xff9b71,0xf6d365,0x8e9cff,0x72d6bd,0xe78bdc][Math.abs(i*3+j*5)%5]);for(let yy=1.5;yy<h-1;yy+=1.8)for(let xx=-w/2+1;xx<w/2;xx+=1.5){let win=new THREE.Mesh(new THREE.BoxGeometry(.65,.8,.08),mat(0xbdf5ff));win.position.set(x+xx,yy,z-3.05);scene.add(win)}}}
+for(let i=0;i<18;i++){let x=(i%6-3)*12+4,z=(Math.floor(i/6)-1)*22;let trunk=new THREE.Mesh(new THREE.CylinderGeometry(.25,.35,2,7),mat(0x80512f));trunk.position.set(x,1,z);scene.add(trunk);let crown=new THREE.Mesh(new THREE.IcosahedronGeometry(1.5,1),mat(0x269b62));crown.position.set(x,2.8,z);crown.scale.set(1,1.15,1);scene.add(crown)}
+// Gorilla cartoon body and long arms, positioned around the player.
+player=new THREE.Group();scene.add(player);const body=new THREE.Mesh(new THREE.SphereGeometry(.38,12,10),mat(0x4c5361));body.position.y=1.05;player.add(body);const head=new THREE.Mesh(new THREE.SphereGeometry(.3,12,10),mat(0x596273));head.position.set(0,1.52,0);player.add(head);const muzzle=new THREE.Mesh(new THREE.SphereGeometry(.16,10,8),mat(0xb6a6a0));muzzle.position.set(0,1.46,-.25);player.add(muzzle);
+const armMat=mat(0x596273);for(const s of [-1,1]){let arm=new THREE.Mesh(new THREE.CapsuleGeometry(.13,.65,4,8),armMat);arm.position.set(s*.48,.95,-.12);arm.rotation.z=s*.45;player.add(arm)}
+// Controller visual.
+controller=renderer.xr.getController(0);scene.add(controller);handMesh=new THREE.Mesh(new THREE.SphereGeometry(.12,12,10),mat(0x62ffe0));controller.add(handMesh);
+function setMode(vr){inVR=vr;menu.style.display='none';status.textContent=vr?'VR ativo · um controle':'Modo normal'}
+document.querySelector('#start').onclick=()=>setMode(false);
+document.querySelector('#vr').onclick=async()=>{if(!navigator.xr){alert('WebXR não está disponível neste navegador. Abra pelo navegador do Meta Quest 2.');return}try{const ok=await navigator.xr.isSessionSupported('immersive-vr');if(!ok){alert('Este navegador não oferece sessão VR.');return}const session=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','bounded-floor']});renderer.xr.setSession(session);setMode(true);session.addEventListener('end',()=>{menu.style.display='flex';status.textContent='Modo normal'})}catch(e){alert('Não foi possível iniciar VR: '+e.message)}};
+controller.addEventListener('selectstart',()=>{trigger=true;lastHand=null});controller.addEventListener('selectend',()=>{trigger=false;lastHand=null});
+const keys={};addEventListener('keydown',e=>keys[e.key.toLowerCase()]=true);addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+const clock=new THREE.Clock(),temp=new THREE.Vector3(),forward=new THREE.Vector3(),right=new THREE.Vector3();
+function animate(){const dt=Math.min(clock.getDelta(),.04);if(!inVR){let f=(keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0),r=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0);forward.set(0,0,-1).applyQuaternion(camera.quaternion);forward.y=0;forward.normalize();right.set(1,0,0).applyQuaternion(camera.quaternion);right.y=0;right.normalize();velocity.addScaledVector(forward,f*9*dt);velocity.addScaledVector(right,r*9*dt)}else if(renderer.xr.isPresenting){const session=renderer.xr.getSession();const src=session?.inputSources?.[0];if(src?.gamepad){const pressed=src.gamepad.buttons.some(b=>b.pressed);trigger=pressed}if(trigger){controller.getWorldPosition(temp);if(lastHand){const delta=temp.clone().sub(lastHand);delta.y=0;velocity.addScaledVector(delta,-18)}lastHand=temp.clone()}else lastHand=null}
+player.position.addScaledVector(velocity,dt);velocity.multiplyScalar(Math.pow(.12,dt));player.position.y=0;renderer.render(scene,camera)}
+renderer.setAnimationLoop(animate);addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+</script></body></html>
